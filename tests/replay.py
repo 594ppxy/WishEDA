@@ -30,3 +30,13 @@ assert [g["count"] for g in route["submission"]["before"]["drc"]] == [1, 4]
 assert [g["count"] for g in route["result"]["after"]["drc"]] == [1, 2]
 assert {line["net"] for line in capture("tracks")["value"]} == {"A", "B", "SIGNAL"}
 print("PASS layout, missing outline, route and DRC readback")
+
+opt = capture("optimize")
+assert len(opt["trials"][0]["added"]) == 2
+assert opt["trials"][1]["added"] == []
+assert opt["trials"][1]["distance"] == 60
+reject = capture("rejected")
+assert len(reject["trials"]) == 9 and all(t["added"] for t in reject["trials"])
+assert opt["selected"] == reject["original"] == reject["selected"]
+assert capture("restored")["board"]["parts"] == [reject["original"]]
+print("PASS rejected collision, alternative selected, all-invalid position restored")

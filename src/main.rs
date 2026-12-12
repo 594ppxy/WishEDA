@@ -1,5 +1,6 @@
 mod eda;
 mod job;
+mod optimize;
 use serde_json::{json, Value};
 use std::{env, fs, thread, time::Duration};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -136,13 +137,14 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("ask") => run(args.next().ok_or("missing goal")?)?,
+        Some("optimize")=>println!("{}",optimize::run(args.collect())?),
         Some(action @ ("layout"|"route"|"status")) => job::execute(action,args.collect())?,
         Some("move")=>println!("{}",eda::move_part(args.collect())?),
         Some("audit")=>println!("{}",eda::pcb("audit",Value::Null)?),
         Some("probe") => eda::probe()?,
         Some("sessions") => println!("{}", eda::sessions()?),
         Some(kind @ ("board" | "drc")) => println!("{}", eda::Broker::default().read(kind)?),
-        _ => println!("pcb-agent ask '需求' | sessions | board | drc | audit | layout TAB | route TAB | status TAB JOB_ID | move TAB ID X Y TO_X TO_Y | probe"),
+        _ => println!("pcb-agent ask '需求' | sessions | board | drc | audit | optimize TAB ID TARGET_X TARGET_Y STEP | layout TAB | route TAB | status TAB JOB_ID | move TAB ID X Y TO_X TO_Y | probe"),
     }
     Ok(())
 }

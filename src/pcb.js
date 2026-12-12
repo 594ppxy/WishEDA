@@ -23,6 +23,58 @@ const {action, plan} = __CLI__.args;
 if (action === "board") return await board();
 if (action === "drc") return await drc();
 if (action === "audit") return {board: await board(), drc: await drc()};
+if (action === "optimize") {
+    if (doc.tabId !== plan.tab) throw Error("Wrong PCB");
+    const locate = async () => (await board()).parts.find(p => p.id === plan.id);
+    const original = await locate();
+    const same = (p, q) => p && !p.locked && Math.hypot(p.x-q.x, p.y-q.y) < 0.0001;
+    if (!same(original, plan.original)) throw Error("Stale or locked part");
+    const distance = p => Math.hypot(p.x-plan.target.x, p.y-plan.target.y);
+    function violations(groups) {
+        const keys = [];
+        function visit(item) {
+            if (Array.isArray(item.list)) return item.list.forEach(visit);
+            const d = item.explanation?.errData;
+            if (!d?.obj1) throw Error("Unrecognized DRC violation");
+            keys.push(JSON.stringify([item.errorType,d.errorType,d.name,d.net,d.layerIds,
+                [d.obj1,d.obj2].sort()]));
+        }
+        groups.forEach(visit);
+        return keys.sort();
+    }
+    const baseline = violations(await drc());
+    const trials = [];
+    async function move(from, to) {
+        if (!same(await locate(), from)) throw Error("Part changed during trial");
+        await eda.pcb_PrimitiveComponent.modify(plan.id,{x:to.x,y:to.y});
+        const actual = await locate();
+        if (!same(actual,to)) throw Error("Inspect part after unverified move");
+        return actual;
+    }
+    for (const point of plan.points) {
+        const actual = await move(original, point);
+        let accepted = false;
+        try {
+            const remaining = baseline.slice();
+            const added = violations(await drc()).filter(key => {
+                const index = remaining.indexOf(key);
+                if (index < 0) return true;
+                remaining.splice(index,1);
+                return false;
+            });
+            trials.push({actual,distance:distance(actual),added});
+            accepted = added.length === 0 && distance(actual) < distance(original);
+            if (accepted) return {original,baseline,target:plan.target,trials,selected:actual};
+        } finally {
+            if (!accepted) {
+                await move(actual,original);
+                if (JSON.stringify(violations(await drc())) !== JSON.stringify(baseline))
+                    throw Error("DRC changed after restoring position");
+            }
+        }
+    }
+    return {original,baseline,target:plan.target,trials,selected:original};
+}
 if (["layout", "route", "status"].includes(action)) {
     if (plan.tab !== doc.tabId) throw Error("Wrong PCB");
     const api = eda.pcb_Document;
