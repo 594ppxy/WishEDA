@@ -23,6 +23,26 @@ const {action, plan} = __CLI__.args;
 if (action === "board") return await board();
 if (action === "drc") return await drc();
 if (action === "audit") return {board: await board(), drc: await drc()};
+if (["layout", "route", "status"].includes(action)) {
+    if (plan.tab !== doc.tabId) throw Error("Wrong PCB");
+    const api = eda.pcb_Document;
+    if (action === "status") {
+        const job = await api.getAutoJobStatus(plan.id);
+        if (!job || job.jobId !== plan.id) throw Error("Unknown job");
+        await checkTab();
+        if (["completed", "failed", "canceled"].includes(job.state)) {
+            return {job, after: {board: await board(), drc: await drc()}};
+        }
+        return {job};
+    }
+    const before = {board: await board(), drc: await drc()};
+    await checkTab();
+    const handle = action === "layout"
+        ? await api.startAutoLayout()
+        : await api.startAutoRouting({existingPrimitiveMode: "keep", optimization: 2});
+    if (!handle?.jobId) throw Error("Missing job handle. Inspect editor before retry");
+    return {action, tab: doc.tabId, jobId: handle.jobId, before};
+}
 if (action !== "move" || plan.tab !== doc.tabId) throw Error("Wrong PCB");
 const before = await drc();
 const locate = async () => (await board()).parts.find(p => p.id === plan.id);

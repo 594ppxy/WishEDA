@@ -1,0 +1,1 @@
+{"ok":true,"value":[{"net":"A","x":100,"y":200,"endX":300,"endY":200},{"net":"B","x":200,"y":100,"endX":200,"endY":300},{"net":"SIGNAL","x":123.716,"y":648.0315,"endX":775.2895,"endY":648.0315}],"logs":[],"durationMs":3}

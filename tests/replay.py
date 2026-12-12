@@ -13,3 +13,20 @@ assert moved == dict(original, x=550)
 for snapshot in [before, after]:
     assert "Clearance Error" in json.dumps(snapshot["drc"])
 print("PASS C1 persisted, unrelated clearance violation retained")
+
+
+def capture(name):
+    return json.loads((root / (name + ".json")).read_text())
+
+
+layout = capture("layout")
+assert layout["result"]["job"]["state"] == "completed"
+assert layout["submission"]["before"]["board"]["parts"][0]["x"] != layout["result"]["after"]["board"]["parts"][0]["x"]
+failure = capture("no-outline")["result"]["job"]
+assert failure["state"] == "failed" and "BOARD_OUTLINE" in failure["error"]["message"]
+route = capture("route")
+assert route["result"]["job"]["state"] == "completed"
+assert [g["count"] for g in route["submission"]["before"]["drc"]] == [1, 4]
+assert [g["count"] for g in route["result"]["after"]["drc"]] == [1, 2]
+assert {line["net"] for line in capture("tracks")["value"]} == {"A", "B", "SIGNAL"}
+print("PASS layout, missing outline, route and DRC readback")
