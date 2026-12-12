@@ -40,4 +40,12 @@ else:
             env.pop(key, None)
         for args, expected in [(["login", name], "login called"), (["ask", "demo"], "merged")]:
             assert subprocess.check_output([binary, *args], env=env, text=True).strip() == expected
+        if name == "gpt":
+            assert subprocess.check_output(
+                [binary, "login", "gpt", "--device-auth"],
+                env=dict(env, EXPECTED="login --device-auth"), text=True,
+            ).strip() == "login called"
+        else:
+            assert subprocess.run([binary, "login", name, "--device-auth"],
+                                  env=env, capture_output=True).returncode != 0
         print("PASS", name)

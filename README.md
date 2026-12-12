@@ -101,7 +101,7 @@ pcb-agent login dsh
 PCB_PROVIDER=dsh pcb-agent ask '列出电源布局审查步骤'
 ```
 
-gpt 启动 codex login，claude 启动 claude auth login。两者允许通过 PCB_MODEL 指定模型。dsh 启动 dsh web 配置页，配置完成后退出服务或另开终端。按官方文档为 headless 配置可用模型，可能需要 API Key。Web 与 headless 配置可能独立。详见 https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md 。
+gpt 启动 codex login。远程或无浏览器的终端可用 `pcb-agent login gpt --device-auth`，按 Codex 提示在官方页面操作；若设备授权被帐号策略关闭，本程序不会绕过。claude 启动 claude auth login。两者允许通过 PCB_MODEL 指定模型。dsh 启动 dsh web 配置页，配置完成后退出服务或另开终端。按官方文档为 headless 配置可用模型，可能需要 API Key。Web 与 headless 配置可能独立。详见 https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md 。
 
 CLI 模式按阶段启动外部进程，默认 PCB_JOBS=1。Codex 用只读沙箱，Claude 禁用工具。DSH 按 headless 配置运行，提示作为命令行参数传入，会话可能持久化。仅在可信工作目录和配置中使用。账号授权、计费与可用模型由各 CLI 及供应商决定。python3 tests/providers.py 使用替身验证调用链。
 

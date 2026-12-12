@@ -38,11 +38,13 @@ impl Provider {
         cmd
     }
 
-    pub fn login(self) -> Result<()> {
-        let args: &[&str] = match self {
-            Self::Gpt => &["login"],
-            Self::Claude => &["auth", "login"],
-            Self::Dsh => &["web"],
+    pub fn login(self, flags: &[String]) -> Result<()> {
+        let args: &[&str] = match (self, flags) {
+            (Self::Gpt, []) => &["login"],
+            (Self::Gpt, [flag]) if flag == "--device-auth" => &["login", "--device-auth"],
+            (Self::Claude, []) => &["auth", "login"],
+            (Self::Dsh, []) => &["web"],
+            _ => return Err("login gpt [--device-auth] | login claude | login dsh".into()),
         };
         let status = self
             .command()

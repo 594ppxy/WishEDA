@@ -163,7 +163,7 @@ fn run(goal: String) -> Result<()> {
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
-        Some("login")=>provider::Provider::parse(&args.next().ok_or("login gpt|claude|dsh")?)?.login()?,
+        Some("login")=>provider::Provider::parse(&args.next().ok_or("login gpt|claude|dsh")?)?.login(&args.collect::<Vec<_>>())?,
         Some("review") => review::run(args.collect())?,
         Some("ask") => run(args.next().ok_or("missing goal")?)?,
         Some("optimize")=>println!("{}",optimize::run(args.collect())?),
