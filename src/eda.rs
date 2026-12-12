@@ -3,13 +3,36 @@ use std::process::Command;
 use std::sync::{Barrier, Mutex, OnceLock};
 use std::time::Instant;
 
-const BOARD: &str = r#"
-const doc=await eda.dmt_SelectControl.getCurrentDocumentInfo();
-if(!doc) throw Error("Open a PCB first");
-const parts=await eda.pcb_PrimitiveComponent.getAll();
-return {doc,parts:parts.map(p=>({ref:p.getState_Designator(),x:p.getState_X(),y:p.getState_Y()}))};
-"#;
-const DRC: &str = "return await eda.pcb_Drc.check(true,false,true);";
+const PCB: &str = include_str!("pcb.js");
+
+pub fn move_part(args: Vec<String>) -> Result<Value> {
+    if args.len() != 6 {
+        return Err("move TAB ID X Y TO_X TO_Y".into());
+    }
+    let coords = args[2..]
+        .iter()
+        .map(|n| n.parse::<f64>())
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    if !coords.iter().all(|n| n.is_finite()) {
+        return Err("Expected finite coordinates".into());
+    }
+    let plan = json!({"tab":args[0],"id":args[1],"x":coords[0],"y":coords[1],"toX":coords[2],"toY":coords[3]});
+    pcb("move", plan)
+}
+
+pub fn pcb(action: &str, plan: Value) -> Result<Value> {
+    cli(&[
+        "invoke",
+        "--session",
+        &env::var("PCB_SESSION")?,
+        "--timeout",
+        "60000",
+        "--args",
+        &json!({"action":action,"plan":plan}).to_string(),
+        "--code",
+        PCB,
+    ])
+}
 
 fn cli(args: &[&str]) -> Result<Value> {
     let bin = env::var("EDA_CLI").unwrap_or_else(|_| "lceda-pro".into());
@@ -19,7 +42,12 @@ fn cli(args: &[&str]) -> Result<Value> {
         .output()
         .map_err(|e| format!("EDA_CLI: {e}"))?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned().into());
+        return Err(format!(
+            "{} {}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+        .into());
     }
     let v: Value = serde_json::from_slice(&out.stdout)?;
     if v["ok"] != true || v.get("value").is_none() {
@@ -50,15 +78,14 @@ pub struct Broker {
 }
 impl Broker {
     pub fn read(&self, kind: &str) -> Result<&Value> {
-        let (slot, code) = match kind {
-            "board" => (&self.board, BOARD),
-            "drc" => (&self.drc, DRC),
+        let slot = match kind {
+            "board" => &self.board,
+            "drc" => &self.drc,
             _ => return Err("unknown tool".into()),
         };
-        let session = env::var("PCB_SESSION")?;
         let result = slot.get_or_init(|| {
             let _guard = self.gate.lock().unwrap();
-            invoke(&session, code).map_err(|e| e.to_string())
+            pcb(kind, Value::Null).map_err(|e| e.to_string())
         });
         result.as_ref().map_err(|e| e.clone().into())
     }

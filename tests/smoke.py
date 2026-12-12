@@ -47,7 +47,7 @@ if 'setTimeout' in code:
 else:
     os.mkdir('busy')
     time.sleep(.08)
-    result = ['violation'] if 'pcb_Drc' in code else {'parts':['C1','U3']}
+    result = ['violation'] if json.loads(sys.argv[sys.argv.index('--args')+1])['action']=='drc' else {'parts':['C1','U3']}
     with open('calls','a') as f:
         print(result,file=f)
     os.rmdir('busy')

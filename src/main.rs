@@ -135,10 +135,12 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("ask") => run(args.next().ok_or("missing goal")?)?,
+        Some("move")=>println!("{}",eda::move_part(args.collect())?),
+        Some("audit")=>println!("{}",eda::pcb("audit",Value::Null)?),
         Some("probe") => eda::probe()?,
         Some("sessions") => println!("{}", eda::sessions()?),
         Some(kind @ ("board" | "drc")) => println!("{}", eda::Broker::default().read(kind)?),
-        _ => println!("pcb-agent ask '需求' | sessions | board | drc | probe"),
+        _ => println!("pcb-agent ask '需求' | sessions | board | drc | audit | move TAB ID X Y TO_X TO_Y | probe"),
     }
     Ok(())
 }
