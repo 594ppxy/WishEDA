@@ -131,7 +131,9 @@ impl Provider {
         };
         let text = reader.join().map_err(|_| "Provider output failed")??;
         if !status.success() || text.trim().is_empty() {
-            return Err(format!("{} returned no usable response ({status})", self.program()).into());
+            return Err(
+                format!("{} returned no usable response ({status})", self.program()).into(),
+            );
         }
         Ok(text.trim().to_owned())
     }
