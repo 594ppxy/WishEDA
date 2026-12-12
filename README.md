@@ -104,3 +104,28 @@ PCB_PROVIDER=dsh pcb-agent ask '列出电源布局审查步骤'
 gpt 启动 codex login，claude 启动 claude auth login。两者允许通过 PCB_MODEL 指定模型。dsh 启动 dsh web 配置页，配置完成后退出服务或另开终端。按官方文档为 headless 配置可用模型，可能需要 API Key。Web 与 headless 配置可能独立。详见 https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md 。
 
 CLI 模式按阶段启动外部进程，默认 PCB_JOBS=1。Codex 用只读沙箱，Claude 禁用工具。DSH 按 headless 配置运行，提示作为命令行参数传入，会话可能持久化。仅在可信工作目录和配置中使用。账号授权、计费与可用模型由各 CLI 及供应商决定。python3 tests/providers.py 使用替身验证调用链。
+
+## 只读 PCB 审查（开发版）
+
+`review` 使用和 `ask` 相同的模型配置。可选的 `PCB_DOCS` 指向
+存放可信工程参考资料的目录；文件命中按文件名和行号排序。设置
+`PCB_JOBS=2` 可让独立研究任务并行；默认 HTTP 后端 3 路，CLI 后端 1 路。
+
+```sh
+# 对当前 PCB 标签做一次板数据和 DRC 联合采集，不移动器件、不保存。
+pcb-agent review '检查输入电容布局，引用资料并列出待核实项' > review.json
+
+# 回放历史快照，不启动 EDA。仍需要一个模型后端。
+pcb-agent review --snapshot evidence/before.json '检查这个历史板的 DRC' > replay.json
+```
+
+JSON 分开记录原始审查证据（`audit`）、每项资料命中与模型分析（`tasks`）
+以及模型摘要和限制（`model_summary`、`limitations`）。`audit.source`
+区分实时采集和回放。一个审查流程只采集一次，所有板／DRC 研究共用该结果。
+`collected` 表示流程没发现缺失，不代表电路通过检查或可投产；`partial`
+表示有未取得的证据、失败任务、无资料命中或摘要缺失。自动化应检查这些字段，
+不能只看退出码。执行期间不要切换或编辑板。模型供应商会收到任务及相关
+证据；不要将未获授权的工程或资料发送给第三方。JSON 也可能包含工程数据。
+
+离线验收：`cargo build --locked && python3 tests/review.py`。该脚本使用
+替身模型及 EDA；回放使用已归档的历史快照，不等于重新连接真实 EDA。

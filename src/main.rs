@@ -2,6 +2,7 @@ mod eda;
 mod job;
 mod optimize;
 mod provider;
+mod review;
 use serde_json::{json, Value};
 use std::{env, fs, thread, time::Duration};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -35,6 +36,18 @@ impl Model {
             key: env::var("PCB_API_KEY").unwrap_or_default(),
         })
     }
+    fn parallelism(&self) -> Result<usize> {
+        Ok(env::var("PCB_JOBS")
+            .unwrap_or_else(|_| {
+                if self.provider.is_some() {
+                    "1".into()
+                } else {
+                    "3".into()
+                }
+            })
+            .parse::<usize>()?
+            .clamp(1, 8))
+    }
     fn ask(&self, system: &str, data: Value) -> Result<String> {
         if let Some(provider) = self.provider {
             return provider.ask(&self.name, system, data);
@@ -55,8 +68,10 @@ fn docs(query: &str) -> Result<Value> {
         return Err("empty query".into());
     }
     let mut hits = Vec::new();
-    for file in fs::read_dir(env::var("PCB_DOCS")?)? {
-        let file = file?;
+    let mut files = fs::read_dir(env::var("PCB_DOCS")?)?.collect::<std::io::Result<Vec<_>>>()?;
+    files.sort_by_key(|file| file.file_name());
+    let query = query.to_lowercase();
+    for file in files {
         if !file.file_type()?.is_file()
             || !matches!(
                 file.path().extension().and_then(|s| s.to_str()),
@@ -67,7 +82,7 @@ fn docs(query: &str) -> Result<Value> {
             continue;
         }
         for (i, line) in fs::read_to_string(file.path())?.lines().enumerate() {
-            if line.to_lowercase().contains(&query.to_lowercase()) {
+            if line.to_lowercase().contains(&query) {
                 hits.push(json!({"file":file.file_name().to_string_lossy(),"line":i+1,"text":line.chars().take(500).collect::<String>()}));
                 if hits.len() == 12 {
                     return Ok(json!(hits));
@@ -116,16 +131,7 @@ fn run(goal: String) -> Result<()> {
         .ok_or("expected 1..8 tasks")?;
     let broker = eda::Broker::default();
     let mut reports = vec![];
-    let limit = env::var("PCB_JOBS")
-        .unwrap_or_else(|_| {
-            if model.provider.is_some() {
-                "1".into()
-            } else {
-                "3".into()
-            }
-        })
-        .parse::<usize>()?
-        .clamp(1, 8);
+    let limit = model.parallelism()?;
     for group in tasks.chunks(limit) {
         thread::scope(|s| {
             let jobs: Vec<_> = group
@@ -158,6 +164,7 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("login")=>provider::Provider::parse(&args.next().ok_or("login gpt|claude|dsh")?)?.login()?,
+        Some("review") => review::run(args.collect())?,
         Some("ask") => run(args.next().ok_or("missing goal")?)?,
         Some("optimize")=>println!("{}",optimize::run(args.collect())?),
         Some(action @ ("layout"|"route"|"status")) => job::execute(action,args.collect())?,
@@ -166,7 +173,7 @@ fn main() -> Result<()> {
         Some("probe") => eda::probe()?,
         Some("sessions") => println!("{}", eda::sessions()?),
         Some(kind @ ("board" | "drc")) => println!("{}", eda::Broker::default().read(kind)?),
-        _ => println!("pcb-agent login gpt|claude|dsh | ask '需求' | sessions | board | drc | audit | optimize TAB ID TARGET_X TARGET_Y STEP | layout TAB | route TAB | status TAB JOB_ID | move TAB ID X Y TO_X TO_Y | probe"),
+        _ => println!("pcb-agent login gpt|claude|dsh | ask '需求' | review [--snapshot AUDIT.json] '需求' | sessions | board | drc | audit | optimize TAB ID TARGET_X TARGET_Y STEP | layout TAB | route TAB | status TAB JOB_ID | move TAB ID X Y TO_X TO_Y | probe"),
     }
     Ok(())
 }
