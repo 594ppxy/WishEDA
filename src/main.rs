@@ -1,11 +1,13 @@
 mod eda;
 mod job;
 mod optimize;
+mod provider;
 use serde_json::{json, Value};
 use std::{env, fs, thread, time::Duration};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 struct Model {
+    provider: Option<provider::Provider>,
     http: ureq::Agent,
     url: String,
     name: String,
@@ -13,17 +15,30 @@ struct Model {
 }
 impl Model {
     fn new() -> Result<Self> {
+        let provider = provider::selected()?;
         Ok(Self {
+            provider,
             http: ureq::Agent::config_builder()
                 .timeout_global(Some(Duration::from_secs(90)))
                 .build()
                 .into(),
-            url: env::var("PCB_URL")?,
-            name: env::var("PCB_MODEL")?,
+            url: if provider.is_some() {
+                String::new()
+            } else {
+                env::var("PCB_URL")?
+            },
+            name: if provider.is_some() {
+                env::var("PCB_MODEL").unwrap_or_default()
+            } else {
+                env::var("PCB_MODEL")?
+            },
             key: env::var("PCB_API_KEY").unwrap_or_default(),
         })
     }
     fn ask(&self, system: &str, data: Value) -> Result<String> {
+        if let Some(provider) = self.provider {
+            return provider.ask(&self.name, system, data);
+        }
         let mut req = self.http.post(&self.url);
         if !self.key.is_empty() {
             req = req.header("Authorization", format!("Bearer {}", self.key));
@@ -102,7 +117,13 @@ fn run(goal: String) -> Result<()> {
     let broker = eda::Broker::default();
     let mut reports = vec![];
     let limit = env::var("PCB_JOBS")
-        .unwrap_or_else(|_| "3".into())
+        .unwrap_or_else(|_| {
+            if model.provider.is_some() {
+                "1".into()
+            } else {
+                "3".into()
+            }
+        })
         .parse::<usize>()?
         .clamp(1, 8);
     for group in tasks.chunks(limit) {
@@ -136,6 +157,7 @@ fn run(goal: String) -> Result<()> {
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
+        Some("login")=>provider::Provider::parse(&args.next().ok_or("login gpt|claude|dsh")?)?.login()?,
         Some("ask") => run(args.next().ok_or("missing goal")?)?,
         Some("optimize")=>println!("{}",optimize::run(args.collect())?),
         Some(action @ ("layout"|"route"|"status")) => job::execute(action,args.collect())?,
@@ -144,7 +166,7 @@ fn main() -> Result<()> {
         Some("probe") => eda::probe()?,
         Some("sessions") => println!("{}", eda::sessions()?),
         Some(kind @ ("board" | "drc")) => println!("{}", eda::Broker::default().read(kind)?),
-        _ => println!("pcb-agent ask '需求' | sessions | board | drc | audit | optimize TAB ID TARGET_X TARGET_Y STEP | layout TAB | route TAB | status TAB JOB_ID | move TAB ID X Y TO_X TO_Y | probe"),
+        _ => println!("pcb-agent login gpt|claude|dsh | ask '需求' | sessions | board | drc | audit | optimize TAB ID TARGET_X TARGET_Y STEP | layout TAB | route TAB | status TAB JOB_ID | move TAB ID X Y TO_X TO_Y | probe"),
     }
     Ok(())
 }

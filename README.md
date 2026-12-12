@@ -1,4 +1,4 @@
-# PCB Agent 0.4
+# PCB Agent 0.5
 
 Rust 终端原型。模型并行研究与嘉立创专业版只读检查。#嘉立创EDA AI生态热身赛
 
@@ -83,3 +83,24 @@ target/debug/pcb-agent optimize "$TAB_ID" "$PART_ID" 100 650 60
 Rust 按器件原点到指定目标点的欧氏距离排序，在 5×5 网格内最多试验九个严格改善的位置。编辑器逐次移动并运行 DRC。以规则、网络、层和对象组合及重复次数比对违规项，忽略动态错误编号。第一个无新增违规的改善位置留在画布。拒绝后恢复该器件位置并比对 DRC 基线。超时、接口异常或人工切换文档后应先检查现场。此操作没有全工程事务保护，不校验焊盘路径、布线影响、违规严重程度或所有机械约束。ask 仍为只读。
 
 4.1.128 测试副本 C1 的目标点刻意设在独立焊盘中心以触发冲突。第二轮同一目标改用步长 1，全部失败后独立 audit 确认位置。运行 cargo test 和 python3 tests/replay.py 验证排序与实测记录。
+
+## 0.5 官方 CLI 接入
+
+先在本机安装所选 CLI 并加入 PATH。登录由官方程序交互处理。每次 ask 用 PCB_PROVIDER 选择后端，默认 api，原有 API 配置继续有效。以下命令使用 Bash。
+
+```sh
+export PATH="$PWD/target/debug:$PATH"
+unset PCB_MODEL
+pcb-agent login gpt
+PCB_PROVIDER=gpt pcb-agent ask '列出电源布局审查步骤'
+
+pcb-agent login claude
+PCB_PROVIDER=claude pcb-agent ask '列出电源布局审查步骤'
+
+pcb-agent login dsh
+PCB_PROVIDER=dsh pcb-agent ask '列出电源布局审查步骤'
+```
+
+gpt 启动 codex login，claude 启动 claude auth login。两者允许通过 PCB_MODEL 指定模型。dsh 启动 dsh web 配置页，配置完成后退出服务或另开终端。按官方文档为 headless 配置可用模型，可能需要 API Key。Web 与 headless 配置可能独立。详见 https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md 。
+
+CLI 模式按阶段启动外部进程，默认 PCB_JOBS=1。Codex 用只读沙箱，Claude 禁用工具。DSH 按 headless 配置运行，提示作为命令行参数传入，会话可能持久化。仅在可信工作目录和配置中使用。账号授权、计费与可用模型由各 CLI 及供应商决定。python3 tests/providers.py 使用替身验证调用链。
